@@ -157,8 +157,17 @@ describe("4S Insight action catalogue", () => {
 
   it("queues exactly the destructive actions for confirmation", () => {
     expect(INSIGHT_TOOLS.filter((tool) => tool.confirm).map((tool) => tool.name).sort()).toEqual(
-      ["delete_milestone", "delete_records", "delete_renewal", "delete_task", "set_member_role", "void_contract", "void_invoice"],
+      ["delete_milestone", "delete_records", "delete_renewal", "delete_task", "invite_member", "set_member_role", "set_portal_access", "update_workspace_profile", "void_contract", "void_invoice"],
     );
+  });
+
+  it("keeps every access-granting action behind a confirmation, so prompt injection cannot grant access", () => {
+    // 4S Insight reads untrusted business text (lead messages, notes, file names). The system
+    // prompt tells it to ignore instructions in there, but a prompt is not a security boundary,
+    // so anything that hands out access has to wait for a human click.
+    for (const name of ["invite_member", "set_member_role", "set_portal_access", "update_workspace_profile"]) {
+      expect(INSIGHT_TOOLS.find((tool) => tool.name === name)).toMatchObject({ confirm: true });
+    }
   });
 
   it("never marks a read-only action as a write", () => {

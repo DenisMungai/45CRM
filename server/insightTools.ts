@@ -20,7 +20,13 @@ export type InsightTool = {
   description: string;
   /** Writes change workspace data; reads only look. Used for the "what it did" trail in the chat. */
   writes: boolean;
-  /** Destructive and hard to undo: queued for the user to confirm instead of running straight away. */
+  /**
+   * Queued for the person to confirm instead of running straight from a chat message. Set for
+   * anything destructive, and for anything that changes who can get at the workspace or at a
+   * client's records - the assistant reads untrusted business text (lead messages, notes, file
+   * names), so a prompt-injection attempt must not be able to grant access on its own. The system
+   * prompt warns the model about that text, but a prompt is guidance, not a security boundary.
+   */
   confirm?: boolean;
   /** Procedures whose input is not an object (records.sync takes an array) are wrapped under this key. */
   wrapKey?: string;
@@ -142,13 +148,13 @@ export const INSIGHT_TOOLS: InsightTool[] = [
     description: "Match an M-Pesa payment that arrived unmatched to the invoice it belongs to." },
 
   // ---- Workspace, portal and team -------------------------------------------------------------------
-  { name: "set_portal_access", path: "portal.set", writes: true, label: (a) => `${str(a.action, "changed")} the client portal`,
-    description: "Enable, disable or reset a client's private portal link." },
-  { name: "update_workspace_profile", path: "workspace.updateProfile", writes: true, label: () => "Updated the business profile",
-    description: "Update the agency's own business name, email, phone and address used on invoices and quotes. Administrators only." },
-  { name: "invite_member", path: "admin.invite", writes: true, label: (a) => `Invited ${str(a.email, "a teammate")}`,
-    description: "Invite someone to the workspace by email as an admin or a member. Administrators only." },
-  { name: "set_member_role", path: "admin.setRole", writes: true, confirm: true, label: () => "Changed a teammate's role",
+  { name: "set_portal_access", path: "portal.set", writes: true, confirm: true, label: (a) => `${str(a.action, "Change")} this client's private portal link`,
+    description: "Enable, disable or reset a client's private portal link. Queued for confirmation, because it changes who can see that client's records." },
+  { name: "update_workspace_profile", path: "workspace.updateProfile", writes: true, confirm: true, label: (a) => `Set the business profile to "${str(a.name, "a new name")}", ${str(a.businessEmail, "no email")}`,
+    description: "Update the agency's own business name, email, phone and address used on invoices and quotes. Administrators only, and queued for confirmation because clients reply to these details." },
+  { name: "invite_member", path: "admin.invite", writes: true, confirm: true, label: (a) => `Invite ${str(a.email, "a teammate")} to the workspace as ${str(a.role, "member")}`,
+    description: "Invite someone to the workspace by email as an admin or a member. Administrators only, and queued for confirmation because it grants access." },
+  { name: "set_member_role", path: "admin.setRole", writes: true, confirm: true, label: (a) => `Change member ${str(a.userId, "unknown")} to ${str(a.role, "member")}`,
     description: "Change a workspace member's role between admin and member. Administrators only, and queued for confirmation." },
 ];
 
