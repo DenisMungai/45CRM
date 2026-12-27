@@ -1,7 +1,12 @@
 import { TRPCError } from "@trpc/server";
 import { ENV } from "./env.js";
 
-type Message = { role: "system" | "user" | "assistant"; content: string };
+export type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
+type Message =
+  | { role: "system" | "user"; content: string }
+  | { role: "assistant"; content: string | null; tool_calls?: ToolCall[] }
+  | { role: "tool"; content: string; tool_call_id: string };
+export type ToolDefinition = { type: "function"; function: { name: string; description: string; parameters: Record<string, unknown> } };
 export async function listLLMModels() { return { data: [{ id: ENV.aiModel }] }; }
 
 /** Reasoning models (OpenAI gpt-5* and o-series, gpt-oss on Groq) spend part of the token budget
@@ -29,7 +34,7 @@ async function providerError(response: Response): Promise<TRPCError> {
   return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "4S Insight couldn't get an answer from the AI provider. Please try again shortly." });
 }
 
-export async function invokeLLM(input: { model?: string; maxTokens?: number; messages: Message[]; responseFormat?: { type: string } }) {
+export async function invokeLLM(input: { model?: string; maxTokens?: number; messages: Message[]; responseFormat?: { type: string }; tools?: ToolDefinition[] }) {
   if (!ENV.aiApiKey) {
     const last = [...input.messages].reverse().find(m => m.role === "user")?.content || "your request";
     return { model: "local-fallback", choices: [{ message: { content: `I’m ready to analyze the 45Creatives workspace. I don’t have an AI provider configured yet, so I can’t perform live AI analysis for: “${last}”. Set GROQ_API_KEY on the server (free key from console.groq.com) to enable 4S Insight.` } }] };
@@ -41,6 +46,8 @@ export async function invokeLLM(input: { model?: string; maxTokens?: number; mes
     model,
     messages: input.messages,
     ...(input.responseFormat ? { response_format: input.responseFormat } : {}),
+    // Tool calling is how 4S Insight actually changes the workspace rather than only describing it.
+    ...(input.tools?.length ? { tools: input.tools, tool_choice: "auto", parallel_tool_calls: false } : {}),
     // `max_completion_tokens` is accepted by OpenAI, Groq and Gemini's OpenAI-compatible API alike.
     max_completion_tokens: reasoning ? Math.max(maxTokens * 3, 2500) : maxTokens,
     ...(reasoning ? { reasoning_effort: "low" } : {}),

@@ -519,6 +519,24 @@ button { border: 0; }
 .chat-message span { display: block; color: #d8797b; font-size: 8px; font-weight: 800; letter-spacing: .04em; }
 .chat-message.user span { color: #f0cfce; }
 .chat-message p { margin: 4px 0 0; color: #d8dcda; font-size: 9px; line-height: 1.55; }
+/* What 4S Insight actually changed in the workspace, listed under its reply. */
+.assistant-actions { display: grid; gap: 5px; margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,.08); }
+.assistant-action { display: flex; align-items: flex-start; gap: 6px; padding: 6px 7px; border: 1px solid rgba(255,255,255,.1); border-radius: 8px; background: rgba(255,255,255,.035); }
+.assistant-action > svg { flex: none; width: 11px; height: 11px; margin-top: 1px; color: #8e9699; }
+.assistant-action.done > svg { color: #6fbf8b; }
+.assistant-action.failed > svg { color: #e07c7e; }
+.assistant-action.pending { border-color: rgba(214,174,107,.3); background: rgba(214,174,107,.07); }
+.assistant-action.pending > svg { color: #d6ae6b; }
+.assistant-action > div { min-width: 0; flex: 1; }
+.assistant-action strong { display: block; color: #e4e7e4; font-family: "DM Sans", sans-serif; font-size: 9px; font-weight: 700; line-height: 1.4; }
+.assistant-action span { display: block; margin-top: 2px; color: #9aa2a5; font-size: 8px; font-weight: 500; letter-spacing: 0; line-height: 1.45; text-transform: none; }
+.assistant-action-buttons { flex: none; display: flex; align-items: center; gap: 4px; }
+.assistant-action-buttons button { padding: 3px 7px; border: 1px solid rgba(227,109,111,.4); border-radius: 6px; background: rgba(154,45,49,.3); color: #f3dcdb; font-size: 8px; font-weight: 700; }
+.assistant-action-buttons button:hover:not(:disabled) { background: rgba(154,45,49,.5); }
+.assistant-action-buttons button.ghost { border-color: rgba(255,255,255,.14); background: transparent; color: #aeb6b8; }
+.assistant-action-buttons button.ghost:hover:not(:disabled) { color: #f0f0ed; background: rgba(255,255,255,.06); }
+.assistant-action-buttons button:disabled { opacity: .5; }
+@media (max-width: 720px) { .assistant-action { flex-wrap: wrap; } .assistant-action-buttons { width: 100%; justify-content: flex-end; } }
 .assistant-input { height: 43px; margin-top: 22px; display: flex; align-items: center; gap: 8px; padding: 0 7px 0 12px; border: 1px solid rgba(255,255,255,.16); border-radius: 12px; background: linear-gradient(105deg, rgba(45,50,57,.66), rgba(18,20,25,.52)); box-shadow: inset 0 1px rgba(255,255,255,.1), 0 12px 25px rgba(0,0,0,.12); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); color: #d8797b; }
 .assistant-input > svg { width: 15px; height: 15px; }
 .assistant-input input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #e9ebe8; font-size: 9px; }

@@ -100,3 +100,13 @@ Text inputs no longer have character limits: the forms, the API validation and t
 ## AI assistant provider
 
 4S Insight uses **Groq** (free tier, model `openai/gpt-oss-120b`, OpenAI-compatible API) by default. Create a key at console.groq.com and set `GROQ_API_KEY` in the Vercel project's environment variables, then redeploy. Groq's free plan is rate limited (about 30 requests a minute and 1,000 a day for this model at the time of writing); when a limit is hit the assistant says so. To use another OpenAI-compatible provider (Google Gemini, OpenRouter, OpenAI...) set `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL`. See `.env.example`.
+
+## What the AI assistant can change
+
+4S Insight doesn't only answer questions: it can do the work. From the AI Assistant page it can create and update leads, clients, projects, quotations, invoices, agreements, inventory, accounting entries, renewals, payments, project milestones, tasks, change requests and logged time, and (for admins) invite teammates and edit the business profile.
+
+Every action runs the same tRPC procedure as the matching button in the UI, called with the signed-in user's own session. Workspace scoping, admin-only checks, Zod validation and dashboard activity logging all apply unchanged, so the assistant can never do more than the person asking it. A member gets "Administrator access is required." for an admin-only action, exactly as they would in the UI.
+
+Deletions, voiding an invoice, withdrawing an agreement and role changes are **not** run from a chat message. They appear under the reply as a queued action with Confirm and Cancel, and only run when the person clicks Confirm. Everything the assistant did (or failed to do) is listed under its reply, and the dashboard refreshes itself afterwards.
+
+The list of allowed actions lives in `server/insightTools.ts`; each entry names an existing procedure path, and its parameters are generated from that procedure's own Zod schema, so the two cannot drift apart.
