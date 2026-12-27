@@ -110,3 +110,13 @@ Every action runs the same tRPC procedure as the matching button in the UI, call
 Deletions, voiding an invoice, withdrawing an agreement, and anything that changes who has access (inviting a teammate, changing a role, a client's portal link, the business profile) are **not** run from a chat message. The assistant reads untrusted business text - lead messages, notes, file names - so a prompt-injection attempt must not be able to hand out access on its own; the system prompt warns it about that text, but a prompt is guidance, not a security boundary. These actions They appear under the reply as a queued action with Confirm and Cancel, and only run when the person clicks Confirm. Everything the assistant did (or failed to do) is listed under its reply, and the dashboard refreshes itself afterwards.
 
 The list of allowed actions lives in `server/insightTools.ts`; each entry names an existing procedure path, and its parameters are generated from that procedure's own Zod schema, so the two cannot drift apart.
+
+### Attaching files
+
+The paperclip in the assistant's message box reads a file into the conversation. **PDFs** (via `unpdf`, a serverless-safe pdf.js build) and **text files** (txt, csv, tsv, md, json, log, xml, yml) are supported, up to 4 MB and 5 files per question.
+
+Nothing is stored. `POST /api/insight/read` turns the upload into plain text and throws the bytes away, so attachments never touch Vercel's read-only filesystem or the database, and there is no schema change. The extracted text stays in the open page so follow-up questions about the same file still work until it is reloaded.
+
+Word documents and spreadsheets aren't supported (save as PDF or export CSV), and neither are images or scanned PDFs with no text layer - the default Groq model `openai/gpt-oss-120b` is text only. Each case gets a message saying what to do instead.
+
+File contents are untrusted: a client's PDF can contain text trying to give the model orders. Each file is fenced and labelled as data in the prompt, with an explicit instruction never to follow instructions found inside it. That is defence in depth, not a guarantee - it is why the access-granting and destructive actions above still need a human click.

@@ -29,7 +29,7 @@ import {
   FileDown, FileSignature, FileText, FolderKanban, HardDrive, Headphones, Landmark, Lightbulb,
   LayoutDashboard, LogOut, Mail, MessageCircle, Package, Pencil, PenTool, Phone, Plus, ReceiptText, RefreshCw, Search, Send,
   Settings, ShieldCheck, SlidersHorizontal, Sparkles, TrendingDown, TrendingUp, UserRound, Users,
-  Trash2, Undo2, WalletCards, Warehouse, X, History, Webhook, Globe, Printer,
+  Trash2, Undo2, WalletCards, Warehouse, X, History, Webhook, Globe, Printer, Paperclip,
 } from "lucide-react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -1032,7 +1032,23 @@ function ReportsPage({ invoiceRows, transactionRows, projectRows, leadRows, clie
 
 /** One thing 4S Insight did, or is waiting to be allowed to do, during a reply. */
 type InsightAction = { id: string; tool: string; label: string; status: "done" | "failed" | "pending"; detail: string; args?: Record<string, unknown> };
-type AssistantMessage = { role: "assistant" | "member"; text: string; actions?: InsightAction[] };
+type AssistantMessage = { role: "assistant" | "member"; text: string; actions?: InsightAction[]; files?: string[] };
+/** A file the person attached, already read into text by the server. Nothing is stored server-side. */
+type Attachment = { id: string; name: string; kind: "text" | "pdf"; chars: number; truncated: boolean; pages: number | null; text: string };
+/** Matches INSIGHT_MAX_ATTACHMENTS on the server, which rejects anything beyond it. */
+const MAX_ATTACHMENTS = 5;
+
+/** Sends one file to be read into text. The bytes go straight up as the raw body, like the vault. */
+async function readFileForInsight(file: File) {
+  const response = await fetch(`/api/insight/read?name=${encodeURIComponent(file.name)}`, {
+    method: "POST", credentials: "include",
+    headers: { "Content-Type": "application/octet-stream", "X-File-Type": file.type || "application/octet-stream" },
+    body: file,
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || `That file could not be read (HTTP ${response.status}).`);
+  return body as Omit<Attachment, "id">;
+}
 
 function AssistantPage({ invoices, inventory, projects, transactions }: { invoices: EditableRow[]; inventory: EditableRow[]; projects: EditableRow[]; transactions: EditableRow[] }) {
   const prompts = ["Which invoices need follow-up this week?", "Add a lead: Java House, from a referral, worth KSh 180,000", "Mark the Acme website project 60% complete", "What should I prioritize today?"];
@@ -1051,10 +1067,30 @@ function AssistantPage({ invoices, inventory, projects, transactions }: { invoic
     // Provider problems (no credit, bad key, unknown model) come back with a message that says what to fix.
     onError: (error) => setMessages((current) => current.concat({ role: "assistant", text: error.message === "4S Insight is temporarily rate limited." ? "You’ve asked a lot of questions in a short time. Please wait a few minutes and try again." : error.data?.code === "PRECONDITION_FAILED" || error.data?.code === "TOO_MANY_REQUESTS" ? error.message : "I couldn’t reach the server-side assistant just now. Please try again in a moment." })),
   });
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [reading, setReading] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const attach = async (chosen: FileList | null) => {
+    const files = Array.from(chosen ?? []);
+    if (!files.length) return;
+    const room = MAX_ATTACHMENTS - attachments.length;
+    if (room <= 0) return toast.error(`You can attach up to ${MAX_ATTACHMENTS} files at a time.`);
+    if (files.length > room) toast.info(`Only the first ${room} file${room === 1 ? "" : "s"} will be attached.`);
+    setReading(true);
+    for (const file of files.slice(0, room)) {
+      try {
+        const read = await readFileForInsight(file);
+        setAttachments((current) => current.concat({ ...read, id: `${file.name}-${Date.now()}-${current.length}` }));
+        if (read.truncated) toast.info(`${read.name} is long, so only the first part was read.`);
+      } catch (error) { toast.error(error instanceof Error ? error.message : `${file.name} could not be read.`); }
+    }
+    setReading(false);
+  };
   const respond = (question: string) => {
     const content = question.trim();
-    if (!content || chat.isPending) return;
-    const outgoing = messages.concat({ role: "member" as const, text: content });
+    if ((!content && !attachments.length) || chat.isPending || reading) return;
+    const asked = content || `Have a look at ${attachments.map((file) => file.name).join(", ")}.`;
+    const outgoing = messages.concat({ role: "member" as const, text: asked, files: attachments.map((file) => file.name) });
     setMessages(outgoing);
     setInput("");
     // The server accepts at most 50 rows of 12 short cells per table and the last 12 messages, so
@@ -1063,10 +1099,13 @@ function AssistantPage({ invoices, inventory, projects, transactions }: { invoic
     chat.mutate({
       messages: outgoing.slice(-12).map((message) => ({ role: message.role === "assistant" ? "assistant" as const : "user" as const, content: message.text.slice(0, 4000) })),
       context: { invoices: trim(invoices), inventory: trim(inventory), projects: trim(projects), transactions: trim(transactions) },
+      // Files travel with the question they were attached to; the server never keeps them.
+      attachments: attachments.map((file) => ({ name: file.name, text: file.text })),
     });
+    setAttachments([]);
   };
   const actionTrail = (actions: InsightAction[] | undefined) => actions?.length ? <div className="assistant-actions">{actions.map((action) => <div className={`assistant-action ${action.status}`} key={action.id}>{action.status === "done" ? <Check /> : action.status === "failed" ? <X /> : <ShieldCheck />}<div><strong>{action.label}</strong><span>{action.detail}</span></div>{action.status === "pending" && <div className="assistant-action-buttons"><button disabled={runAction.isPending} onClick={() => runAction.mutate({ actionId: action.id, tool: action.tool, args: action.args ?? {} })}>Confirm</button><button className="ghost" disabled={runAction.isPending} onClick={() => setAction(action.id, { status: "failed", detail: "Cancelled - nothing was changed." })}>Cancel</button></div>}</div>)}</div> : null;
-  return <div className="page-content"><PageHeader title="AI Assistant" subtitle="Ask 4S Insight about your business - or have it do the work" /><section className="assistant-grid"><div className="panel assistant-main"><div className="assistant-orb"><Bot /></div><span className="assistant-kicker">4S Insight · Operations copilot</span><h2>What needs your attention?</h2><p>Ask a question, or tell 4S Insight to update the workspace - it can fill in and change leads, clients, projects, quotations, invoices, agreements, inventory, accounting, renewals and project work, with your own permissions.</p><div className="assistant-brief"><div><span><CircleAlert />Priority signal</span><strong>{invoices.filter((row) => /overdue/i.test(row[5] || "")).length || "No"} overdue invoices in the current table.</strong><button disabled={chat.isPending} onClick={() => respond("Which invoices need follow-up this week?")}>Review follow-up list <ChevronRight /></button></div><div><span><Lightbulb />Opportunity</span><strong>{inventory.filter((row) => /low stock|out of stock/i.test(row[6] || "")).length || "No"} inventory alerts need review.</strong><button disabled={chat.isPending} onClick={() => respond("What is low or out of stock?")}>Review stock risk <ChevronRight /></button></div></div><div className="assistant-chat" aria-live="polite">{messages.map((message, index) => <div className={`chat-message ${message.role}`} key={`${message.role}-${index}`}><span>{message.role === "assistant" ? "4S Insight" : "You"}</span><p>{message.text}</p>{actionTrail(message.actions)}</div>)}{chat.isPending ? <div className="chat-message assistant" role="status" aria-live="polite"><span>4S Insight</span><p className="assistant-typing" aria-label="4S Insight is working">Working on your workspace<span className="typing-dots" aria-hidden="true"><i>·</i><i>·</i><i>·</i></span></p></div> : null}</div><div className="assistant-input"><Sparkles /><input disabled={chat.isPending} value={input} onChange={(event) => setInput(event.target.value)} aria-label="Ask or instruct 4S Insight" placeholder="Ask a question, or say what to add or update…" onKeyDown={(event) => { if (event.key === "Enter") respond(input); }} /><button disabled={chat.isPending || !input.trim()} aria-label="Send" onClick={() => respond(input)}><Send /></button></div></div><aside className="assistant-side"><div className="panel assistant-status"><div className="panel-head"><h2 className="panel-title">Data status</h2><span className="status active">Ready</span></div><div className="status-list"><div><Database /><span>Workspace records</span><strong>{invoices.length + inventory.length + projects.length + transactions.length}</strong></div><div><RefreshCw /><span>Response source</span><strong>Server AI</strong></div><div><HardDrive /><span>Persistence</span><strong>Workspace database</strong></div></div></div><div className="panel prompt-card"><span className="eyebrow">Suggested prompts</span>{prompts.map((prompt) => <button disabled={chat.isPending} key={prompt} onClick={() => respond(prompt)}>{prompt}<ChevronRight /></button>)}</div></aside></section></div>;
+  return <div className="page-content"><PageHeader title="AI Assistant" subtitle="Ask 4S Insight about your business - or have it do the work" /><section className="assistant-grid"><div className="panel assistant-main"><div className="assistant-orb"><Bot /></div><span className="assistant-kicker">4S Insight · Operations copilot</span><h2>What needs your attention?</h2><p>Ask a question, or tell 4S Insight to update the workspace - it can fill in and change leads, clients, projects, quotations, invoices, agreements, inventory, accounting, renewals and project work, with your own permissions. Attach a PDF or text file and it will read through it first.</p><div className="assistant-brief"><div><span><CircleAlert />Priority signal</span><strong>{invoices.filter((row) => /overdue/i.test(row[5] || "")).length || "No"} overdue invoices in the current table.</strong><button disabled={chat.isPending} onClick={() => respond("Which invoices need follow-up this week?")}>Review follow-up list <ChevronRight /></button></div><div><span><Lightbulb />Opportunity</span><strong>{inventory.filter((row) => /low stock|out of stock/i.test(row[6] || "")).length || "No"} inventory alerts need review.</strong><button disabled={chat.isPending} onClick={() => respond("What is low or out of stock?")}>Review stock risk <ChevronRight /></button></div></div><div className="assistant-chat" aria-live="polite">{messages.map((message, index) => <div className={`chat-message ${message.role}`} key={`${message.role}-${index}`}><span>{message.role === "assistant" ? "4S Insight" : "You"}</span><p>{message.text}</p>{message.files?.length ? <div className="chat-files">{message.files.map((file) => <span key={file}><Paperclip />{file}</span>)}</div> : null}{actionTrail(message.actions)}</div>)}{chat.isPending ? <div className="chat-message assistant" role="status" aria-live="polite"><span>4S Insight</span><p className="assistant-typing" aria-label="4S Insight is working">Working on your workspace<span className="typing-dots" aria-hidden="true"><i>·</i><i>·</i><i>·</i></span></p></div> : null}</div>{attachments.length || reading ? <div className="assistant-files">{attachments.map((file) => <span key={file.id}><Paperclip /><strong>{file.name}</strong><small>{file.pages ? `${file.pages} page${file.pages === 1 ? "" : "s"}` : `${Math.max(1, Math.round(file.chars / 1000))}k characters`}{file.truncated ? " · shortened" : ""}</small><button aria-label={`Remove ${file.name}`} onClick={() => setAttachments((current) => current.filter((item) => item.id !== file.id))}><X /></button></span>)}{reading ? <span className="reading"><Paperclip />Reading…</span> : null}</div> : null}<div className="assistant-input"><Sparkles /><input disabled={chat.isPending} value={input} onChange={(event) => setInput(event.target.value)} aria-label="Ask or instruct 4S Insight" placeholder="Ask a question, or say what to add or update…" onKeyDown={(event) => { if (event.key === "Enter") respond(input); }} /><input ref={fileInput} type="file" multiple hidden accept=".pdf,.txt,.csv,.tsv,.md,.json,.log,.xml,.yml,.yaml,application/pdf,text/*" onChange={(event) => { void attach(event.target.files); event.target.value = ""; }} /><button className="attach" disabled={chat.isPending || reading || attachments.length >= MAX_ATTACHMENTS} aria-label="Attach a file for 4S Insight to read" title="Attach a PDF or text file" onClick={() => fileInput.current?.click()}><Paperclip /></button><button disabled={chat.isPending || reading || (!input.trim() && !attachments.length)} aria-label="Send" onClick={() => respond(input)}><Send /></button></div></div><aside className="assistant-side"><div className="panel assistant-status"><div className="panel-head"><h2 className="panel-title">Data status</h2><span className="status active">Ready</span></div><div className="status-list"><div><Database /><span>Workspace records</span><strong>{invoices.length + inventory.length + projects.length + transactions.length}</strong></div><div><RefreshCw /><span>Response source</span><strong>Server AI</strong></div><div><HardDrive /><span>Persistence</span><strong>Workspace database</strong></div></div></div><div className="panel prompt-card"><span className="eyebrow">Suggested prompts</span>{prompts.map((prompt) => <button disabled={chat.isPending} key={prompt} onClick={() => respond(prompt)}>{prompt}<ChevronRight /></button>)}</div></aside></section></div>;
 }
 
 function SettingsWorkspace() {

@@ -543,6 +543,23 @@ button { border: 0; }
 .assistant-input input::placeholder { color: #90989d; }
 .assistant-input button { width: 29px; height: 29px; display: grid; place-items: center; padding: 0; border-radius: 8px; color: white; background: #ad3d3f; box-shadow: inset 0 1px rgba(255,255,255,.17); }
 .assistant-input button svg { width: 13px; height: 13px; }
+.assistant-input button.attach { background: transparent; border: 1px solid rgba(255,255,255,.16); color: #aeb6b8; box-shadow: none; }
+.assistant-input button.attach:hover:not(:disabled) { color: #f0f0ed; border-color: rgba(255,255,255,.3); background: rgba(255,255,255,.06); }
+.assistant-input button:disabled { opacity: .45; }
+/* Files waiting to go up with the next question. */
+.assistant-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.assistant-files > span { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 5px 6px 5px 8px; border: 1px solid rgba(255,255,255,.14); border-radius: 8px; background: rgba(255,255,255,.05); }
+.assistant-files svg { flex: none; width: 11px; height: 11px; color: #d8797b; }
+.assistant-files strong { overflow: hidden; color: #e4e7e4; font-family: "DM Sans", sans-serif; font-size: 9px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-files small { flex: none; color: #9aa2a5; font-size: 8px; font-weight: 600; }
+.assistant-files button { width: 15px; height: 15px; display: grid; place-items: center; padding: 0; border-radius: 5px; background: transparent; color: #9aa2a5; }
+.assistant-files button:hover { color: #f3dcdb; background: rgba(154,45,49,.4); }
+.assistant-files button svg { width: 9px; height: 9px; color: inherit; }
+.assistant-files .reading { color: #9aa2a5; font-size: 9px; font-weight: 600; }
+/* Which files a question was asked with. */
+.chat-files { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.chat-files span { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; overflow: hidden; padding: 2px 6px; border-radius: 6px; background: rgba(255,255,255,.07); color: #c3c9c6; font-size: 8px; font-weight: 600; letter-spacing: 0; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
+.chat-files svg { width: 9px; height: 9px; }
 .assistant-side { display: grid; align-content: start; gap: 13px; }
 .assistant-status { overflow: hidden; }
 .status-list { padding: 8px 13px 12px; }

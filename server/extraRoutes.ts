@@ -5,9 +5,11 @@ import { runPaymentReminders } from "./reminders.js";
 import { receiveMpesa, workspaceForMpesaSecret } from "./mpesa.js";
 import { addFile, clientInWorkspace, contentDisposition, getAsset, VAULT_MAX_BYTES } from "./vault.js";
 import { clientForPortalToken } from "./portal.js";
+import { INSIGHT_FILE_MAX_BYTES, readUploadedFile } from "./insightFiles.js";
 import { parseDarajaTime } from "../shared/mpesa.js";
 
 const rawUpload = express.raw({ type: () => true, limit: VAULT_MAX_BYTES });
+const insightUpload = express.raw({ type: () => true, limit: INSIGHT_FILE_MAX_BYTES });
 
 function sendAsset(res: Response, asset: { name: string; mimeType: string | null; content: Buffer | null }, download: boolean) {
   if (!asset.content) return res.status(404).json({ error: "File not found." });
@@ -103,6 +105,23 @@ export function registerExtraRoutes(app: Express) {
     sendAsset(res, asset, req.query.download === "1");
   });
 
+  // A file attached to 4S Insight: read into text for the question being asked, never stored.
+  app.post("/api/insight/read", insightUpload, async (req, res) => {
+    const { user } = await createContext({ req, res });
+    if (!user) return res.status(401).json({ error: "Please sign in to continue." });
+    if (!allowUpload(`insight:${user.id}`, 60)) return res.status(429).json({ error: "Too many files read in the last hour. Please try again later." });
+    const { name, mimeType } = uploadMeta(req);
+    const content = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (!name) return res.status(400).json({ error: "The file needs a name." });
+    try {
+      const file = await readUploadedFile(content, name, mimeType);
+      return res.json(file);
+    } catch (error) {
+      // readUploadedFile throws messages written for the person attaching the file.
+      return res.status(400).json({ error: error instanceof Error ? error.message : "That file could not be read." });
+    }
+  });
+
   // Client portal: shared files, and content uploads from the client.
   app.get("/api/portal/:token/files/:id", async (req, res) => {
     const client = await clientForPortalToken(req.params.token);
@@ -125,7 +144,10 @@ export function registerExtraRoutes(app: Express) {
 
   // Uploads over the size limit get a clear JSON error instead of Express's HTML page.
   app.use((error: unknown, _req: Request, res: Response, next: (error?: unknown) => void) => {
-    if ((error as { type?: string })?.type === "entity.too.large") return res.status(413).json({ error: `Files can be up to ${VAULT_MAX_BYTES / 1024 / 1024} MB.` });
+    if ((error as { type?: string })?.type === "entity.too.large") {
+      const limit = _req.path === "/api/insight/read" ? INSIGHT_FILE_MAX_BYTES : VAULT_MAX_BYTES;
+      return res.status(413).json({ error: `Files can be up to ${limit / 1024 / 1024} MB.` });
+    }
     next(error);
   });
 }
